@@ -42,6 +42,9 @@ class map {
    };
 
    Node *root_;
+   /* cached extremes, so begin() and --end() cost O(1) */
+   Node *first_;
+   Node *last_;
    size_t size_;
    Compare comp_;
 
@@ -192,6 +195,10 @@ class map {
    }
 
    void erase_node(Node *z) {
+       /* refresh the cached extremes before z disappears */
+       if (z == first_) first_ = next_node(z);
+       if (z == last_) last_ = prev_node(z);
+
        Node *x = nullptr, *x_parent = nullptr;
        bool removed_black;
        if (z->left == nullptr) {
@@ -264,6 +271,7 @@ class map {
    pair<Node *, bool> insert_node(const value_type &value) {
        if (root_ == nullptr) {
            root_ = new Node(value, nullptr, false);
+           first_ = last_ = root_;
            ++size_;
            return pair<Node *, bool>(root_, true);
        }
@@ -278,6 +286,8 @@ class map {
        Node *node = new Node(value, parent, true);
        if (to_left) parent->left = node;
        else parent->right = node;
+       if (parent == first_ && to_left) first_ = node;
+       if (parent == last_ && !to_left) last_ = node;
        ++size_;
        insert_fixup(node);
        return pair<Node *, bool>(node, true);
@@ -287,6 +297,7 @@ class map {
    pair<Node *, bool> insert_default(const Key &key) {
        if (root_ == nullptr) {
            root_ = new Node(key, T(), nullptr, false);
+           first_ = last_ = root_;
            ++size_;
            return pair<Node *, bool>(root_, true);
        }
@@ -301,6 +312,8 @@ class map {
        Node *node = new Node(key, T(), parent, true);
        if (to_left) parent->left = node;
        else parent->right = node;
+       if (parent == first_ && to_left) first_ = node;
+       if (parent == last_ && !to_left) last_ = node;
        ++size_;
        insert_fixup(node);
        return pair<Node *, bool>(node, true);
@@ -350,9 +363,8 @@ class map {
        iterator &operator--() {
            if (cont_ == nullptr) throw invalid_iterator();
            if (node_ == nullptr) {
-               Node *last = map::rightmost(cont_->root_);
-               if (last == nullptr) throw invalid_iterator();
-               node_ = last;
+               if (cont_->last_ == nullptr) throw invalid_iterator();
+               node_ = cont_->last_;
            } else {
                Node *prev = map::prev_node(node_);
                if (prev == nullptr) throw invalid_iterator();
@@ -415,9 +427,8 @@ class map {
        const_iterator &operator--() {
            if (cont_ == nullptr) throw invalid_iterator();
            if (node_ == nullptr) {
-               Node *last = map::rightmost(cont_->root_);
-               if (last == nullptr) throw invalid_iterator();
-               node_ = last;
+               if (cont_->last_ == nullptr) throw invalid_iterator();
+               node_ = cont_->last_;
            } else {
                Node *prev = map::prev_node(node_);
                if (prev == nullptr) throw invalid_iterator();
@@ -443,11 +454,14 @@ class map {
        bool operator!=(const const_iterator &rhs) const { return !(*this == rhs); }
    };
 
-   map() : root_(nullptr), size_(0), comp_() {}
+   map() : root_(nullptr), first_(nullptr), last_(nullptr), size_(0), comp_() {}
 
    map(const map &other)
-       : root_(nullptr), size_(other.size_), comp_(other.comp_) {
+       : root_(nullptr), first_(nullptr), last_(nullptr),
+         size_(other.size_), comp_(other.comp_) {
        root_ = copy_subtree(other.root_, nullptr);
+       first_ = leftmost(root_);
+       last_ = rightmost(root_);
    }
 
    map &operator=(const map &other) {
@@ -455,6 +469,8 @@ class map {
        Node *new_root = copy_subtree(other.root_, nullptr);
        destroy(root_);
        root_ = new_root;
+       first_ = leftmost(root_);
+       last_ = rightmost(root_);
        size_ = other.size_;
        comp_ = other.comp_;
        return *this;
@@ -463,6 +479,7 @@ class map {
    ~map() {
        destroy(root_);
        root_ = nullptr;
+       first_ = last_ = nullptr;
        size_ = 0;
    }
 
@@ -494,8 +511,8 @@ class map {
        return node->data.second;
    }
 
-   iterator begin() { return iterator(this, leftmost(root_)); }
-   const_iterator cbegin() const { return const_iterator(this, leftmost(root_)); }
+   iterator begin() { return iterator(this, first_); }
+   const_iterator cbegin() const { return const_iterator(this, first_); }
 
    iterator end() { return iterator(this, nullptr); }
    const_iterator cend() const { return const_iterator(this, nullptr); }
@@ -507,6 +524,7 @@ class map {
    void clear() {
        destroy(root_);
        root_ = nullptr;
+       first_ = last_ = nullptr;
        size_ = 0;
    }
 
